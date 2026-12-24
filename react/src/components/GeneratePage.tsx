@@ -6,6 +6,7 @@ import "../loading.css";
 import ErrorPage from "./ErrorPage";
 import PdfUpload from "./PdfUpload";
 import PromptField from "./PromptField";
+import { trackEvent } from "../analytics";
 
 function GeneratePage() {
   const [jd, setJd] = useState("");
@@ -30,6 +31,7 @@ function GeneratePage() {
 
   const doTheMagic = async (): Promise<void> => {
     setLoading(true);
+    const inputType = resumeFile ? 'resume' : 'text';
     let req;
 
     if (resumeFile) {
@@ -43,16 +45,19 @@ function GeneratePage() {
     req = {...req, jobDescription: jd};
 
     try {
-      const uri = "https://fg94zuh9s0.execute-api.us-east-1.amazonaws.com/sorcery";
+      const uri = "https://24f7djjqadrk6qbr4esubxo5km0emahq.lambda-url.us-east-1.on.aws/sorcery";
       const response = await axios.post(uri, JSON.stringify(req));
       const res = response.data;
       if (res.error) {
+        trackEvent('cover_letter_failed', { input_type: inputType });
         return setError(res.error);
       }
 
+      trackEvent('cover_letter_generated', { input_type: inputType });
       setCoverLetter(res.coverLetter);
     } catch (err: any) {
       console.error(err);
+      trackEvent('cover_letter_failed', { input_type: inputType });
       setError(err.message);
     }
   }
@@ -71,7 +76,7 @@ function GeneratePage() {
   }
 
   const getPresignedUrl = async (): Promise<string> => {
-    const uri = "https://fg94zuh9s0.execute-api.us-east-1.amazonaws.com/presigned-url";
+    const uri = "https://24f7djjqadrk6qbr4esubxo5km0emahq.lambda-url.us-east-1.on.aws/presigned-url";
     const response = await axios.get(uri, {
       params: {
         filename: resumeFile.name,
@@ -93,8 +98,10 @@ function GeneratePage() {
     try {
         const s3PutUrl = await getPresignedUrl();
         await uploadFileToS3(s3PutUrl);
+        trackEvent('resume_uploaded');
     } catch (err: any) {
         console.error(err);
+        trackEvent('resume_upload_failed');
         setError(`error uploading file: ${err.message}`);
     }
       
